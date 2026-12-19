@@ -16,12 +16,16 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   }
 
   render() {
-    if (this.state.error) {
+    const { error } = this.state;
+    if (error) {
       return (
         <div className="p-4 text-ivory">
           <h1 className="text-2xl font-semibold">Terjadi error</h1>
-          <pre className="mt-3 whitespace-pre-wrap text-xs text-stone">
-            {String(this.state.error.stack ?? this.state.error.message)}
+          <p className="mt-3 break-words text-base text-gold">
+            {error.name}: {error.message}
+          </p>
+          <pre className="mt-3 whitespace-pre-wrap text-[10px] text-stone">
+            {String(error.stack ?? '').slice(0, 600)}
           </pre>
         </div>
       );
