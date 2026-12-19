@@ -3,7 +3,7 @@ import type { Color, PieceSymbol, Square } from 'chess.js';
 import { ArrowUpDown, Flag, Handshake, RotateCcw, Undo2 } from 'lucide-react';
 import { Board } from '../components/board/Board';
 import { MoveList } from '../components/board/MoveList';
-import { PromotionDialog } from '../components/board/PromotionDialog';
+import { PromotionPicker } from '../components/board/PromotionPicker';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Modal } from '../components/ui/Modal';
@@ -82,17 +82,30 @@ export function LocalGame() {
       <PlayerBar color={top} active={!over && game.turn === top} />
 
       <div className="rounded-xl border border-gold/20 bg-olive p-2 shadow-xl shadow-black/30">
-        <Board
-          pieces={game.pieces}
-          orientation={orientation}
-          gameKey={game.gameKey}
-          lastMove={game.lastMove}
-          checkSquare={game.checkSquare}
-          checkmate={game.result?.outcome === 'checkmate'}
-          canMovePiece={(p: PieceItem) => !over && p.color === game.turn}
-          getLegalTargets={game.getLegalTargets}
-          onMove={handleMove}
-        />
+        <div className="relative mx-auto w-full max-w-[min(100%,75vh)]">
+          <Board
+            pieces={game.pieces}
+            orientation={orientation}
+            gameKey={game.gameKey}
+            lastMove={game.lastMove}
+            checkSquare={game.checkSquare}
+            checkmate={game.result?.outcome === 'checkmate'}
+            canMovePiece={(p: PieceItem) =>
+              !over && promo === null && p.color === game.turn
+            }
+            getLegalTargets={game.getLegalTargets}
+            onMove={handleMove}
+          />
+          {promo && (
+            <PromotionPicker
+              square={promo.to}
+              color={promo.color}
+              orientation={orientation}
+              onChoose={choosePromotion}
+              onCancel={() => setPromo(null)}
+            />
+          )}
+        </div>
       </div>
 
       <PlayerBar color={bottom} active={!over && game.turn === bottom} />
@@ -150,13 +163,6 @@ export function LocalGame() {
         <h2 className="mb-3 text-xl font-semibold">Langkah</h2>
         <MoveList moves={game.history.map((m) => m.san)} />
       </Card>
-
-      <PromotionDialog
-        open={promo !== null}
-        color={promo?.color ?? 'w'}
-        onChoose={choosePromotion}
-        onCancel={() => setPromo(null)}
-      />
 
       <Modal
         open={confirm !== null}
