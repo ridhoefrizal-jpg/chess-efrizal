@@ -18,7 +18,7 @@ function PlayerBar({ color, active }: { color: Color; active: boolean }) {
       <span
         className={cn(
           'h-3 w-3 rounded-full border',
-          colo === 'w' ? 'border-ivory bg-ivory' : 'border-stone bg-charcoal',
+          color === 'w' ? 'border-ivory bg-ivory' : 'border-stone bg-charcoal',
         )}
       />
       <span className="text-sm font-medium">{COLOR_NAME[color]}</span>
