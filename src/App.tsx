@@ -116,7 +116,7 @@ export default function App() {
   return (
     <AppShell page={page} onNavigate={setPage}>
             {page === 'play' ? (
-        <Playhub />
+        <PlayHub />
       ) : page === 'settings' ? (
         <DesignSystem />
       ) : (
