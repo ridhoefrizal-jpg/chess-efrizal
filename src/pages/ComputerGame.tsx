@@ -16,6 +16,7 @@ import type { PieceItem } from '../chess/types';
 import { UciEngine } from '../engine/uci';
 import { useChessGame } from '../hooks/useChessGame';
 import { cn } from '../utils/cn';
+import { AnalysisPanel } from '../components/analysis/AnalysisPanel';
 
 interface TimeControl {
   id: string;
