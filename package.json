@@ -4,12 +4,15 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/copy-stockfish.mjs",
+"prebuild": "node scripts/copy-stockfish.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "stockfish": "^19.0.1",
         "chess.js": "^1.0.0",
     "clsx": "^2.1.1",
     "lucide-react": "^0.468.0",
