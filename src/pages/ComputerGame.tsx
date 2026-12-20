@@ -506,6 +506,8 @@ export function ComputerGame() {
         <MoveList moves={game.history.map((m) => m.san)} />
       </Card>
 
+            <AnalysisPanel history={game.history} />
+
       <Modal
         open={confirmResign}
         title="Menyerah?"
