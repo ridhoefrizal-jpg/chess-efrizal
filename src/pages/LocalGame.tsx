@@ -11,6 +11,7 @@ import { COLOR_NAME, describeResult } from '../chess/result';
 import type { PieceItem } from '../chess/types';
 import { useChessGame } from '../hooks/useChessGame';
 import { cn } from '../utils/cn';
+import { AnalysisPanel } from '../components/analysis/AnalysisPanel';
 
 function PlayerBar({ color, active }: { color: Color; active: boolean }) {
   return (
@@ -163,6 +164,8 @@ export function LocalGame() {
         <h2 className="mb-3 text-xl font-semibold">Langkah</h2>
         <MoveList moves={game.history.map((m) => m.san)} />
       </Card>
+
+            <AnalysisPanel history={game.history} />
 
       <Modal
         open={confirm !== null}
