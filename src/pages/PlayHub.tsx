@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { ArrowLeft, Bot, Users } from 'lucide-react';
+import { ArrowLeft, Bot, Globe, Users } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { ComputerGame } from './ComputerGame';
 import { LocalGame } from './LocalGame';
+import { OnlineGame } from './OnlineGame';
 
-type Mode = 'hub' | 'computer' | 'local';
+type Mode = 'hub' | 'computer' | 'local' | 'online';
 
 export function PlayHub() {
   const [mode, setMode] = useState<Mode>('hub');
@@ -16,7 +17,13 @@ export function PlayHub() {
         <Button variant="ghost" onClick={() => setMode('hub')}>
           <ArrowLeft size={16} /> Mode lain
         </Button>
-        {mode === 'computer' ? <ComputerGame /> : <LocalGame />}
+        {mode === 'computer' ? (
+          <ComputerGame />
+        ) : mode === 'online' ? (
+          <OnlineGame />
+        ) : (
+          <LocalGame />
+        )}
       </div>
     );
   }
@@ -38,6 +45,21 @@ export function PlayHub() {
         </p>
         <div className="mt-4">
           <Button onClick={() => setMode('computer')}>Mulai</Button>
+        </div>
+      </Card>
+
+      <Card>
+        <div className="flex items-center gap-3">
+          <Globe className="text-gold" size={22} />
+          <h2 className="text-xl font-semibold">Main Online</h2>
+        </div>
+        <p className="mt-2 text-sm text-stone">
+          Buat room atau gabung pakai kode. Langkah diperiksa server.
+        </p>
+        <div className="mt-4">
+          <Button variant="secondary" onClick={() => setMode('online')}>
+            Mulai
+          </Button>
         </div>
       </Card>
 
