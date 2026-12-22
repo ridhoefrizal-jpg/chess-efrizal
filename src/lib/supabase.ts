@@ -18,6 +18,11 @@ export interface OnlineMove {
 }
 
 export interface GameRow {
+    base_ms: number;
+  inc_ms: number;
+  white_ms: number;
+  black_ms: number;
+  turn_started_at: string | null;
   id: string;
   code: string;
   white_id: string;
