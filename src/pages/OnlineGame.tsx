@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Color, PieceSymbol, Square } from 'chess.js';
 import { ArrowUpDown, Check, Copy, Flag, LogIn, LogOut, Plus } from 'lucide-react';
 import { Board } from '../components/board/Board';
@@ -47,6 +48,57 @@ async function errorText(error: unknown): Promise<string> {
   return error instanceof Error ? error.message : String(error);
 }
 
+interface TimeControl {
+  id: string;
+  label: string;
+  base: number; // detik, 0 = tanpa jam
+  inc: number; // detik per langkah
+}
+
+const TIME_CONTROLS: TimeControl[] = [
+  { id: 'none', label: 'Tanpa jam', base: 0, inc: 0 },
+  { id: '3', label: '3 menit', base: 180, inc: 0 },
+  { id: '5', label: '5 menit', base: 300, inc: 0 },
+  { id: '5+3', label: '5 | 3', base: 300, inc: 3 },
+  { id: '10', label: '10 menit', base: 600, inc: 0 },
+  { id: '15+10', label: '15 | 10', base: 900, inc: 10 },
+];
+
+function tcLabel(baseMs: number, incMs: number): string {
+  if (!baseMs) return 'Tanpa jam';
+  const m = Math.round(baseMs / 60000);
+  return incMs ? `${m} | ${Math.round(incMs / 1000)}` : `${m} menit`;
+}
+
+function fmt(ms: number): string {
+  const s = Math.ceil(Math.max(0, ms) / 1000);
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function Choice({
+  selected,
+  onClick,
+  children,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'rounded-lg border px-3 py-2.5 text-left text-sm transition-colors',
+        selected ? 'border-gold bg-gold text-forest' : 'border-gold/30 bg-forest text-ivory',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
 function describeOnline(result: string, me: Color | null): { title: string; detail: string } {
   const [head, ...rest] = result.split('-');
   const why = rest.join('-');
@@ -65,12 +117,27 @@ function describeOnline(result: string, me: Color | null): { title: string; deta
   }
   const winner: Color = head === 'b' ? 'b' : 'w';
   const loser: Color = winner === 'w' ? 'b' : 'w';
-  const detail = why === 'resign' ? `${COLOR_NAME[loser]} menyerah` : 'Skakmat';
+  const detail =
+    why === 'resign'
+      ? `${COLOR_NAME[loser]} menyerah`
+      : why === 'timeout'
+        ? `${COLOR_NAME[loser]} kehabisan waktu`
+        : 'Skakmat';
   const title = me === null ? `${COLOR_NAME[winner]} menang` : winner === me ? 'Kamu menang' : 'Kamu kalah';
   return { title, detail };
 }
 
-function PlayerBar({ color, label, active }: { color: Color; label: string; active: boolean }) {
+function PlayerBar({
+  color,
+  label,
+  active,
+  time,
+}: {
+  color: Color;
+  label: string;
+  active: boolean;
+  time: number | null;
+}) {
   return (
     <div className="flex items-center gap-3 px-1">
       <span
@@ -83,6 +150,17 @@ function PlayerBar({ color, label, active }: { color: Color; label: string; acti
       {active && (
         <span className="rounded-full bg-gold px-2 py-0.5 text-[11px] font-medium text-forest">
           Giliran
+        </span>
+      )}
+      {time !== null && (
+        <span
+          className={cn(
+            'ml-auto rounded-md px-2 py-1 font-mono text-sm tabular-nums',
+            active ? 'bg-ivory text-charcoal' : 'bg-olive text-stone',
+            time < 20000 && 'text-red-500',
+          )}
+        >
+          {fmt(time)}
         </span>
       )}
     </div>
@@ -104,8 +182,12 @@ export function OnlineGame() {
   const [confirmResign, setConfirmResign] = useState(false);
   const [copied, setCopied] = useState(false);
   const [tick, setTick] = useState(0);
+  const [tcId, setTcId] = useState('none');
+  const [now, setNow] = useState(() => Date.now());
 
   const rebuild = useRef(false);
+  const offsetRef = useRef(0); // selisih jam server - jam perangkat (ms)
+  const claimRef = useRef<{ key: string; at: number } | null>(null);
   const statusRef = useRef<string | null>(null);
   statusRef.current = g?.status ?? null;
 
@@ -122,6 +204,14 @@ export function OnlineGame() {
         uid = data.user?.id ?? null;
       }
       if (!uid) throw new Error('Gagal masuk');
+      try {
+        const t0 = Date.now();
+        const { data: st } = await supabase.rpc('server_now');
+        const t1 = Date.now();
+        if (typeof st === 'string') offsetRef.current = Date.parse(st) - (t0 + t1) / 2;
+      } catch {
+        // tanpa sinkron: pakai jam perangkat apa adanya
+      }
       setUserId(uid);
       setAuth('ready');
     } catch (e) {
@@ -234,6 +324,44 @@ export function OnlineGame() {
   const finished = g?.status === 'finished';
   const over = finished || game.result !== null;
 
+  // ---------- Jam ----------
+  const timed = !!g && g.base_ms > 0;
+  const serverTurn: Color = g && g.moves.length % 2 === 1 ? 'b' : 'w';
+  const clockRunning =
+    !!g && timed && g.status === 'active' && g.moves.length >= 1 && g.turn_started_at !== null;
+  const timeLeft = (c: Color): number | null => {
+    if (!g || !timed) return null;
+    const stored = c === 'w' ? g.white_ms : g.black_ms;
+    if (!clockRunning || c !== serverTurn || !g.turn_started_at) return stored;
+    const elapsed = now + offsetRef.current - Date.parse(g.turn_started_at);
+    return Math.max(0, stored - Math.max(0, elapsed));
+  };
+  const myLeft = me ? timeLeft(me) : null;
+  const flagged = clockRunning && (timeLeft(serverTurn) ?? 1) <= 0;
+
+  // Detak jam untuk tampilan.
+  useEffect(() => {
+    if (!clockRunning) return;
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [clockRunning]);
+
+  // Waktu habis: laporkan ke server (server yang memastikan benar-benar habis).
+  useEffect(() => {
+    if (!g || !flagged) return;
+    const key = `${g.id}:${g.moves.length}`;
+    const last = claimRef.current;
+    if (last && last.key === key && Date.now() - last.at < 2000) return;
+    claimRef.current = { key, at: Date.now() };
+    void supabase.functions.invoke('make-move', {
+      body: { game_id: g.id, action: 'timeout' },
+    }).then(({ data }) => {
+      const row = (data as { game?: GameRow } | null)?.game;
+      if (row) merge(row);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flagged, now, g?.id, g?.moves.length]);
+
   // ---------- Aksi lobi ----------
   const enterRoom = (row: GameRow) => {
     game.reset();
@@ -257,7 +385,11 @@ export function OnlineGame() {
   const createRoom = async () => {
     setBusy(true);
     setError('');
-    const { data, error: e } = await supabase.rpc('create_game');
+    const tc = TIME_CONTROLS.find((t) => t.id === tcId) ?? TIME_CONTROLS[0];
+    const { data, error: e } = await supabase.rpc('create_game', {
+      p_base: tc.base,
+      p_inc: tc.inc,
+    });
     setBusy(false);
     if (e) {
       setError(e.message);
@@ -415,7 +547,7 @@ export function OnlineGame() {
           <Card tone="olive">
             <h2 className="text-xl font-semibold">Lanjutkan game</h2>
             <p className="mt-2 text-sm text-stone">
-              Room {resume.code} ·{' '}
+              Room {resume.code} · {tcLabel(resume.base_ms, resume.inc_ms)} ·{' '}
               {resume.status === 'waiting' ? 'menunggu lawan' : 'sedang berjalan'}
             </p>
             <div className="mt-4">
@@ -428,6 +560,17 @@ export function OnlineGame() {
           <h2 className="text-xl font-semibold">Buat room</h2>
           <p className="mt-2 text-sm text-stone">
             Kamu jadi Putih. Kirim kode room ke temanmu.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {TIME_CONTROLS.map((t) => (
+              <Choice key={t.id} selected={tcId === t.id} onClick={() => setTcId(t.id)}>
+                {t.label}
+              </Choice>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-stone">
+            Format “5 | 3” = 5 menit, tambah 3 detik tiap langkah. Jam mulai berjalan setelah
+            langkah pertama Putih.
           </p>
           <div className="mt-4">
             <Button onClick={() => void createRoom()} disabled={busy}>
@@ -464,7 +607,7 @@ export function OnlineGame() {
 
         <p className="text-xs text-stone">
           Tanpa akun: perangkat ini masuk secara anonim. Menghapus data browser membuat kamu
-          kehilangan akses ke game yang sedang berjalan. Game online belum memakai jam.
+          kehilangan akses ke game yang sedang berjalan.
         </p>
       </div>
     );
@@ -492,7 +635,8 @@ export function OnlineGame() {
             </Button>
           </div>
           <p className="mt-4 text-xs text-stone">
-            Halaman ini terbarui otomatis begitu lawan bergabung. Kamu bermain sebagai Putih.
+            Waktu: {tcLabel(g.base_ms, g.inc_ms)}. Halaman ini terbarui otomatis begitu lawan
+            bergabung. Kamu bermain sebagai Putih.
           </p>
         </Card>
       </div>
@@ -519,11 +663,18 @@ export function OnlineGame() {
   return (
     <div className="mx-auto max-w-xl animate-rise space-y-3">
       <div>
-        <p className="text-xs uppercase tracking-[0.25em] text-gold">Online · Room {g.code}</p>
+        <p className="text-xs uppercase tracking-[0.25em] text-gold">
+          Online · Room {g.code} · {tcLabel(g.base_ms, g.inc_ms)}
+        </p>
         <h1 className="mt-1 text-3xl font-semibold">Kamu vs lawan</h1>
       </div>
 
-      <PlayerBar color={top} label={labelFor(top)} active={!over && game.turn === top} />
+      <PlayerBar
+        color={top}
+        label={labelFor(top)}
+        active={!over && game.turn === top}
+        time={timeLeft(top)}
+      />
 
       <div className="rounded-xl border border-gold/20 bg-olive p-2 shadow-xl shadow-black/30">
         <div className="relative mx-auto w-full max-w-[min(100%,75vh)]">
@@ -536,6 +687,8 @@ export function OnlineGame() {
             checkmate={game.result?.outcome === 'checkmate' || !!g.result?.endsWith('checkmate')}
             canMovePiece={(p: PieceItem) =>
               !over &&
+              !flagged &&
+              (myLeft === null || myLeft > 0) &&
               promo === null &&
               me !== null &&
               game.turn === me &&
@@ -556,7 +709,12 @@ export function OnlineGame() {
         </div>
       </div>
 
-      <PlayerBar color={bottom} label={labelFor(bottom)} active={!over && game.turn === bottom} />
+      <PlayerBar
+        color={bottom}
+        label={labelFor(bottom)}
+        active={!over && game.turn === bottom}
+        time={timeLeft(bottom)}
+      />
 
       <Card tone={over ? 'ivory' : 'olive'} className="py-4">
         <p
