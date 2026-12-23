@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useGameRecorder } from '../history/history';
 import type { ReactNode } from 'react';
 import { Chess } from 'chess.js';
 import type { Color, PieceSymbol, Square } from 'chess.js';
@@ -148,6 +149,14 @@ export function ComputerGame() {
   const over = game.result !== null || timeoutLoser !== null;
   const engineFailed = engineState === 'error';
   const h = game.history.length;
+    useGameRecorder({
+    mode: 'computer',
+    moves: game.history.map((m) => m.san),
+    ended: over,
+    me: run ? run.player : null,
+    opponent: run ? `Komputer ${run.level.name}` : 'Komputer',
+    hints: { timeoutLoser, resignLoser: player },
+  });
 
   // Matikan mesin saat halaman ditutup.
   useEffect(() => {
