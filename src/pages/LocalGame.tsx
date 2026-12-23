@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useGameRecorder, pickWinner } from '../history/history';
 import type { Color, PieceSymbol, Square } from 'chess.js';
 import { ArrowUpDown, Flag, Handshake, RotateCcw, Undo2 } from 'lucide-react';
 import { Board } from '../components/board/Board';
@@ -34,6 +35,14 @@ function PlayerBar({ color, active }: { color: Color; active: boolean }) {
 
 export function LocalGame() {
   const game = useChessGame();
+  useGameRecorder({
+  mode: 'local',
+  moves: game.history.map((m) => m.san),
+  ended: game.result !== null,
+  me: null,
+  opponent: 'Dua pemain',
+  hints: { winnerHint: pickWinner(game.result) },
+});
   const [orientation, setOrientation] = useState<Color>('w');
   const [promo, setPromo] = useState<{
     from: Square;
