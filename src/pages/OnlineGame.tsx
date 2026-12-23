@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useGameRecorder } from '../history/history';
 import type { ReactNode } from 'react';
 import type { Color, PieceSymbol, Square } from 'chess.js';
 import { ArrowUpDown, Check, Copy, Flag, LogIn, LogOut, Plus } from 'lucide-react';
@@ -323,6 +324,14 @@ export function OnlineGame() {
     g && userId ? (g.white_id === userId ? 'w' : g.black_id === userId ? 'b' : null) : null;
   const finished = g?.status === 'finished';
   const over = finished || game.result !== null;
+    useGameRecorder({
+    mode: 'online',
+    moves: g ? g.moves.map((m) => m.san) : [],
+    ended: finished,
+    me,
+    opponent: 'Online',
+    hints: { serverResult: g?.result ?? null },
+  });
 
   // ---------- Jam ----------
   const timed = !!g && g.base_ms > 0;
