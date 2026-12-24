@@ -6,6 +6,7 @@ import { Badge, type MoveClass } from './components/ui/Badge';
 import { Toggle } from './components/ui/Toggle';
 import { Modal } from './components/ui/Modal';
 import { PlayHub } from './pages/PlayHub';
+import { DashboardPage } from './pages/DashboardPage';
 
 const SWATCHES = [
   { name: 'Forest', hex: '#14251E' },
@@ -115,8 +116,10 @@ export default function App() {
 
   return (
     <AppShell page={page} onNavigate={setPage}>
-            {page === 'play' ? (
+      {page === 'play' ? (
         <PlayHub />
+      ) : page === 'dashboard' ? (
+        <DashboardPage />
       ) : page === 'settings' ? (
         <DesignSystem />
       ) : (
